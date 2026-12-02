@@ -70,6 +70,8 @@ public class BookServiceImpl implements BookService {
 
     private final OrderDetailRepository orderDetailRepository;
 
+    private final BookIndexingService bookIndexingService;
+
     @Override
     public PaginationResponse fetchAllBooks(Specification<Book> spec, Pageable pageable) {
         Page<Book> bookPage = bookRepository.findAll(spec, pageable);
@@ -359,6 +361,7 @@ public class BookServiceImpl implements BookService {
 
         ratingRepository.deleteByBookId(id);
         bookRepository.deleteById(id);
+        bookIndexingService.deleteBook(id);
         LOGGER.info("Delete book successfully with id: {}", id);
     }
 
@@ -462,6 +465,7 @@ public class BookServiceImpl implements BookService {
 
         if (!listBooksToSave.isEmpty()) {
             bookRepository.saveAll(listBooksToSave);
+            bookIndexingService.indexBooks(listBooksToSave);
         }
 
         importFileResponse.setCountSuccess(countSuccess);
