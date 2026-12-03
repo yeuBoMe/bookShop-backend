@@ -34,7 +34,14 @@ dependencies {
 
 	implementation("org.springframework.boot:spring-boot-starter-oauth2-resource-server")
     implementation("org.springframework.security:spring-security-oauth2-client")
-    implementation("org.springframework.ai:spring-ai-starter-model-openai")
+
+	// Spring AI - Google Gemini Chat
+	implementation("org.springframework.ai:spring-ai-starter-model-google-genai")
+
+	// Spring AI - OpenAI-compatible Embedding (Gemini API)
+	implementation("org.springframework.ai:spring-ai-starter-model-openai")
+
+	// Spring AI - PostgreSQL Vector Store
     implementation("org.springframework.ai:spring-ai-starter-vector-store-pgvector")
 
 	implementation("org.springframework.boot:spring-boot-starter-security")
