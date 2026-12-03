@@ -41,6 +41,8 @@ public class RatingServiceImpl implements RatingService {
 
     private final BookService bookService;
 
+    private final com.fullstack.bookShop.service.RecommendationService recommendationService;
+
     private final RatingMapper ratingMapper;
 
     private final RatingRepository ratingRepository;
@@ -135,6 +137,9 @@ public class RatingServiceImpl implements RatingService {
 
         ratingRepository.deleteById(id);
         bookRatingSummaryUpdater.refresh(Collections.singletonList(ratedBookId));
+        if (ratingToDelete.getUser() != null) {
+            recommendationService.evictUserCache(ratingToDelete.getUser().getEmail());
+        }
 
         LOGGER.info("Delete rating successfully with id: {}", id);
     }

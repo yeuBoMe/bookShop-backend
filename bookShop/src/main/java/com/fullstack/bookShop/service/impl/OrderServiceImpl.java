@@ -39,6 +39,8 @@ public class OrderServiceImpl implements OrderService {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(OrderServiceImpl.class);
 
+    private final com.fullstack.bookShop.service.RecommendationService recommendationService;
+
     // Phai khop quy tac dang chay o FE (cart.service.ts), neu lech thi tong tien hien thi khac tong tien luu
     @Value("${bookshop.order.free-shipping-threshold}")
     private double freeShippingThreshold;
@@ -116,6 +118,7 @@ public class OrderServiceImpl implements OrderService {
             LOGGER.error("Gửi email thất bại >>> {}", e.getMessage(), e);
         }
 
+        recommendationService.evictUserCache(orderCreated.getCreatedBy());
         LOGGER.info("Create order successfully with id: {}", orderCreated.getId());
         return orderCreated;
     }

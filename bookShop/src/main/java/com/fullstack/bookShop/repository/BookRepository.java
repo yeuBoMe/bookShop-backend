@@ -84,4 +84,47 @@ public interface BookRepository extends JpaRepository<Book, Long>, JpaSpecificat
 
     // delete by category id
     void deleteByCategoryId(Long categoryId);
+
+    @EntityGraph(attributePaths = "category")
+    @Query("SELECT b FROM Book b WHERE b.id IN :bookIds")
+    List<Book> findAllWithCategoryByIdIn(@Param("bookIds") java.util.Collection<Long> bookIds);
+
+    @EntityGraph(attributePaths = "category")
+    @Query("""
+        SELECT b FROM Book b
+        WHERE b.id <> :excludeBookId
+          AND b.quantity > 0
+          AND ((:categoryId IS NOT NULL AND b.category.id = :categoryId)
+               OR (:author IS NOT NULL AND LOWER(b.author) = LOWER(:author)))
+        ORDER BY b.averageStars DESC, b.ratingCount DESC, b.id DESC
+    """)
+    List<Book> findSimilarCandidates(
+            @Param("categoryId") Long categoryId,
+            @Param("author") String author,
+            @Param("excludeBookId") Long excludeBookId,
+            Pageable pageable
+    );
+
+    @EntityGraph(attributePaths = "category")
+    @Query("""
+        SELECT b FROM Book b
+        WHERE b.quantity > 0
+          AND b.id NOT IN :excludedIds
+          AND (b.category.id IN :categoryIds OR LOWER(b.author) IN :authors)
+        ORDER BY b.averageStars DESC, b.ratingCount DESC, b.id DESC
+    """)
+    List<Book> findContentCandidates(
+            @Param("categoryIds") Set<Long> categoryIds,
+            @Param("authors") Set<String> authors,
+            @Param("excludedIds") Set<Long> excludedIds,
+            Pageable pageable
+    );
+
+    @EntityGraph(attributePaths = "category")
+    @Query("""
+        SELECT b FROM Book b
+        WHERE b.quantity > 0
+        ORDER BY b.averageStars DESC, b.ratingCount DESC, b.id DESC
+    """)
+    List<Book> findTopRatedAvailableBooks(Pageable pageable);
 }

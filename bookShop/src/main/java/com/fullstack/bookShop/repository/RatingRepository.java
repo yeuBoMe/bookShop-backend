@@ -64,4 +64,26 @@ public interface RatingRepository extends JpaRepository<Rating, Long>, JpaSpecif
     void deleteByUserId(Long userId);
 
     void deleteByBookId(Long bookId);
+
+    interface RatingHistoryProjection {
+        Long getBookId();
+        Long getCategoryId();
+        String getAuthor();
+        java.time.Instant getCreatedAt();
+    }
+
+    @Query("""
+        SELECT
+            r.book.id AS bookId,
+            r.book.category.id AS categoryId,
+            r.book.author AS author,
+            r.createdAt AS createdAt
+        FROM Rating r
+        WHERE r.user.id = :userId
+          AND r.stars >= :minStars
+    """)
+    List<RatingHistoryProjection> findHighRatedHistoryByUserId(
+            @Param("userId") Long userId,
+            @Param("minStars") int minStars
+    );
 }

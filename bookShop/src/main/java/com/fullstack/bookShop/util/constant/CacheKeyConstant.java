@@ -21,4 +21,8 @@ public final class CacheKeyConstant {
     public static final String DASHBOARD_REVENUE_BY_CATEGORY = "dashboard:revenue-by-category:";
 
     public static final String DASHBOARD_LOW_STOCK = "dashboard:low-stock:";
+
+    public static final String RECOMMENDATION_FOR_YOU = "recommendation:for-you:";
+
+    public static final String RECOMMENDATION_SIMILAR = "recommendation:similar:";
 }

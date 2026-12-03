@@ -40,6 +40,7 @@ public class SecurityConfiguration {
                         // Permit all endpoints
                         .requestMatchers(EndpointConstant.WHITELIST).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/books/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/recommendations/for-you").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/categories").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/ratings/book/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/vnpay/vnpay-return").permitAll()
