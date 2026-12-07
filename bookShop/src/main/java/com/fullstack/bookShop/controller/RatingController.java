@@ -1,5 +1,6 @@
 package com.fullstack.bookShop.controller;
 
+import com.fullstack.bookShop.dto.response.RatingEligibilityResponse;
 import com.fullstack.bookShop.dto.response.RatingResponse;
 import com.fullstack.bookShop.dto.response.pagination.PaginationResponse;
 import com.fullstack.bookShop.mapper.RatingMapper;
@@ -70,6 +71,12 @@ public class RatingController {
     public ResponseEntity<RatingResponse> getRatingByIdRequest(@PathVariable Long id) {
         Rating ratingGetById = ratingService.getRatingById(id);
         return ResponseEntity.ok(ratingMapper.toResponse(ratingGetById, ActionConstant.FETCH));
+    }
+
+    @GetMapping("/eligibility/{bookId}")
+    @ApiMessage("api.rating.eligibility")
+    public ResponseEntity<RatingEligibilityResponse> checkEligibility(@PathVariable Long bookId) {
+        return ResponseEntity.ok(ratingService.checkEligibility(bookId));
     }
 
     @IsAdmin

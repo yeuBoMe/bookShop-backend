@@ -1,5 +1,6 @@
 package com.fullstack.bookShop.service.interfaces;
 
+import com.fullstack.bookShop.dto.response.RatingEligibilityResponse;
 import com.fullstack.bookShop.dto.response.pagination.PaginationResponse;
 import com.fullstack.bookShop.model.Rating;
 import org.springframework.data.domain.Pageable;
@@ -20,4 +21,6 @@ public interface RatingService {
     boolean checkIdExists(Long id);
 
     void deleteRatingById(Long id);
+
+    RatingEligibilityResponse checkEligibility(Long bookId);
 }

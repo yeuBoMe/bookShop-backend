@@ -1,6 +1,10 @@
 package com.fullstack.bookShop.service.impl;
 
+import com.fullstack.bookShop.dto.response.RatingEligibilityResponse;
 import com.fullstack.bookShop.dto.response.RatingResponse;
+import com.fullstack.bookShop.repository.OrderDetailRepository;
+import com.fullstack.bookShop.util.enums.StatusEnum;
+import org.springframework.security.access.AccessDeniedException;
 import com.fullstack.bookShop.dto.response.pagination.PaginationResponse;
 import com.fullstack.bookShop.mapper.RatingMapper;
 import com.fullstack.bookShop.model.Rating;
@@ -21,7 +25,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,6 +45,8 @@ public class RatingServiceImpl implements RatingService {
     private final BookService bookService;
 
     private final com.fullstack.bookShop.service.RecommendationService recommendationService;
+
+    private final OrderDetailRepository orderDetailRepository;
 
     private final RatingMapper ratingMapper;
 
@@ -88,6 +93,7 @@ public class RatingServiceImpl implements RatingService {
 
         applyAuthenticatedUser(ratingRequest);
         validateAndSetBook(ratingRequest);
+        validateCompletedPurchase(ratingRequest.getUser().getEmail(), ratingRequest.getBook().getId());
         validateRatingNotDuplicated(ratingRequest);
 
         Rating ratingCreated = ratingRepository.save(ratingRequest);
@@ -142,6 +148,41 @@ public class RatingServiceImpl implements RatingService {
         }
 
         LOGGER.info("Delete rating successfully with id: {}", id);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public RatingEligibilityResponse checkEligibility(Long bookId) {
+        String email = SecurityUtil.getCurrentUserLoginEmail()
+                .filter(e -> !"anonymousUser".equalsIgnoreCase(e))
+                .orElseThrow(() -> new AccessDeniedException(
+                        messageTranslator.toLocale("rating.purchase.required")
+                ));
+
+        var currentUser = userService.getUserByEmail(email);
+        boolean eligible = orderDetailRepository.existsCompletedPurchaseByUserEmailAndBookId(
+                email, bookId, StatusEnum.SUCCESS
+        );
+        boolean hasReviewed = ratingRepository.existsByUserIdAndBookId(currentUser.getId(), bookId);
+
+        String messageKey = !eligible
+                ? "rating.purchase.required"
+                : (hasReviewed ? "rating.eligibility.already-reviewed" : "rating.eligibility.allowed");
+
+        return RatingEligibilityResponse.builder()
+                .eligible(eligible)
+                .hasReviewed(hasReviewed)
+                .message(messageTranslator.toLocale(messageKey))
+                .build();
+    }
+
+    private void validateCompletedPurchase(String userEmail, Long bookId) {
+        if (!orderDetailRepository.existsCompletedPurchaseByUserEmailAndBookId(
+                userEmail, bookId, StatusEnum.SUCCESS)) {
+            throw new AccessDeniedException(
+                    messageTranslator.toLocale("rating.purchase.required")
+            );
+        }
     }
 
     /** Chan truoc unique(user_id, book_id): de DB nem thi client nhan 500 kem nguyen cau SQL. */

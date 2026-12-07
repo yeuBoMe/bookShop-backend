@@ -143,4 +143,18 @@ public interface OrderDetailRepository extends JpaRepository<OrderDetail,Long>, 
             @Param("fromDate") Instant fromDate,
             Pageable pageable
     );
+
+    @Query("""
+        SELECT COUNT(od) > 0
+        FROM OrderDetail od
+        JOIN od.order o
+        WHERE o.createdBy = :email
+          AND od.book.id = :bookId
+          AND o.status = :successStatus
+    """)
+    boolean existsCompletedPurchaseByUserEmailAndBookId(
+            @Param("email") String email,
+            @Param("bookId") Long bookId,
+            @Param("successStatus") StatusEnum successStatus
+    );
 }
