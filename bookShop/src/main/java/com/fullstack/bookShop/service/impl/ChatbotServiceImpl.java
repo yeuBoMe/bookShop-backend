@@ -6,6 +6,9 @@ import com.fullstack.bookShop.dto.response.chatbot.ChatbotResponse.ChatbotBookSu
 import com.fullstack.bookShop.dto.response.chatbot.RetrievedBook;
 import com.fullstack.bookShop.model.Book;
 import com.fullstack.bookShop.repository.BookRepository;
+import com.fullstack.bookShop.service.BookSalesStatsService;
+import com.fullstack.bookShop.service.chatbot.ChatbotIntent;
+import com.fullstack.bookShop.service.chatbot.ChatbotIntentDetector;
 import com.fullstack.bookShop.service.interfaces.BookRetriever;
 import com.fullstack.bookShop.service.interfaces.ChatbotService;
 import com.fullstack.bookShop.util.cache.TtlCache;
@@ -44,6 +47,10 @@ public class ChatbotServiceImpl implements ChatbotService {
 
     private final TtlCache ttlCache;
 
+    private final ChatbotIntentDetector intentDetector;
+
+    private final BookSalesStatsService bookSalesStatsService;
+
     @Value("${bookshop.chatbot.top-k:5}")
     private int topK;
 
@@ -69,12 +76,16 @@ public class ChatbotServiceImpl implements ChatbotService {
             ChatClient.Builder chatClientBuilder,
             BookRetriever bookRetriever,
             BookRepository bookRepository,
-            TtlCache ttlCache
+            TtlCache ttlCache,
+            ChatbotIntentDetector intentDetector,
+            BookSalesStatsService bookSalesStatsService
     ) {
         this.chatClient = chatClientBuilder.build();
         this.bookRetriever = bookRetriever;
         this.bookRepository = bookRepository;
         this.ttlCache = ttlCache;
+        this.intentDetector = intentDetector;
+        this.bookSalesStatsService = bookSalesStatsService;
     }
 
     @Override
@@ -84,6 +95,12 @@ public class ChatbotServiceImpl implements ChatbotService {
 
         String userMessageText = validateAndNormalizeMessage(chatbotRequest.getMessage());
         List<ChatbotRequest.ChatHistoryItem> safeHistory = sanitizeHistory(chatbotRequest.getHistory());
+
+        ChatbotIntentDetector.IntentResult intentResult = intentDetector.detect(userMessageText);
+        if (intentResult.intent() == ChatbotIntent.BEST_SELLING_BOOKS
+                || intentResult.intent() == ChatbotIntent.BOOK_STATISTICS) {
+            return handleSalesStatsIntent(userKey, userMessageText, safeHistory, intentResult);
+        }
 
         List<RetrievedBook> retrievedBooks = bookRetriever.retrieve(userMessageText, topK, similarityThreshold);
         if (retrievedBooks == null) {
@@ -106,7 +123,97 @@ public class ChatbotServiceImpl implements ChatbotService {
         }
 
         List<ChatbotBookSummary> freshBooks = hydrateFreshBookSummaries(retrievedBooks);
-        return new ChatbotResponse(botMessage, freshBooks);
+        return new ChatbotResponse(botMessage, intentResult.intent().name(), freshBooks);
+    }
+
+    private ChatbotResponse handleSalesStatsIntent(
+            String userKey,
+            String userMessageText,
+            List<ChatbotRequest.ChatHistoryItem> safeHistory,
+            ChatbotIntentDetector.IntentResult intentResult
+    ) {
+        List<BookSalesStatsService.BookSalesStat> stats;
+        try {
+            stats = bookSalesStatsService.getTopSellingBooks(intentResult.limit(), intentResult.fromDate());
+        } catch (Exception e) {
+            log.error("Sales stats SQL query failed for user={}: {}", userKey, e.getMessage());
+            return new ChatbotResponse(
+                    "Xin lỗi, hệ thống không thể truy vấn dữ liệu thống kê bán hàng lúc này. Vui lòng thử lại sau.",
+                    intentResult.intent().name(),
+                    Collections.emptyList()
+            );
+        }
+
+        if (stats.isEmpty()) {
+            return new ChatbotResponse(
+                    "Hiện tại chưa có dữ liệu đơn hàng hợp lệ để thống kê sách bán chạy.",
+                    intentResult.intent().name(),
+                    Collections.emptyList()
+            );
+        }
+
+        StringBuilder statsContext = new StringBuilder();
+        statsContext.append("Dữ liệu thống kê bán hàng thực tế từ hệ thống (đã loại trừ đơn hủy):\n");
+        for (int i = 0; i < stats.size(); i++) {
+            var s = stats.get(i);
+            Book b = s.book();
+            statsContext.append(String.format(
+                    "%d. Tên sách: %s | Tác giả: %s | Giá: %d đ | Đã bán: %d cuốn%n",
+                    i + 1,
+                    b.getName(),
+                    b.getAuthor(),
+                    b.getPrice() != null ? b.getPrice().longValue() : 0L,
+                    s.soldCount()
+            ));
+        }
+
+        String systemInstruction = """
+                Bạn là trợ lý BookShop AI. Dưới đây là dữ liệu thống kê bán hàng THỰC TẾ từ cơ sở dữ liệu.
+                Hãy trả lời câu hỏi của người dùng một cách tự nhiên, rõ ràng bằng tiếng Việt (hoặc ngôn ngữ của người dùng).
+                QUY TẮC BẮT BUỘC:
+                - CHỈ sử dụng đúng số liệu đã cung cấp bên dưới.
+                - KHÔNG tự suy diễn, thay đổi hoặc bịa thêm bất kỳ con số hay tên sách nào.
+                """;
+
+        List<org.springframework.ai.chat.messages.Message> messages = new java.util.ArrayList<>();
+        messages.add(new org.springframework.ai.chat.messages.SystemMessage(systemInstruction + "\n" + statsContext));
+        for (var h : safeHistory) {
+            if ("user".equalsIgnoreCase(h.getRole())) {
+                messages.add(new org.springframework.ai.chat.messages.UserMessage(h.getContent()));
+            } else {
+                messages.add(new org.springframework.ai.chat.messages.AssistantMessage(h.getContent()));
+            }
+        }
+        messages.add(new org.springframework.ai.chat.messages.UserMessage(userMessageText));
+
+        String botMessage;
+        try {
+            botMessage = chatClient.prompt(new Prompt(messages)).call().content();
+        } catch (Exception e) {
+            log.error("Chatbot LLM call failed for sales stats user={}: {}", userKey, e.getMessage());
+            botMessage = statsContext.toString();
+        }
+
+        List<ChatbotBookSummary> bookSummaries = stats.stream()
+                .map(s -> {
+                    Book b = s.book();
+                    String firstImage = (b.getImages() != null && !b.getImages().isEmpty())
+                            ? b.getImages().get(0)
+                            : null;
+                    return ChatbotBookSummary.builder()
+                            .id(b.getId())
+                            .name(b.getName())
+                            .author(b.getAuthor())
+                            .price(b.getPrice() != null ? b.getPrice().longValue() : null)
+                            .quantity(b.getQuantity())
+                            .image(firstImage)
+                            .averageStars(b.getAverageStars())
+                            .soldCount(s.soldCount())
+                            .build();
+                })
+                .toList();
+
+        return new ChatbotResponse(botMessage, intentResult.intent().name(), bookSummaries);
     }
 
     Prompt buildPrompt(

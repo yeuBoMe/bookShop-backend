@@ -16,11 +16,18 @@ import java.util.List;
 public class ChatbotResponse {
     private String botMessage;
 
+    private String intent;
+
     private List<ChatbotBookSummary> books = Collections.emptyList();
 
     public ChatbotResponse(String botMessage) {
         this.botMessage = botMessage;
         this.books = Collections.emptyList();
+    }
+
+    public ChatbotResponse(String botMessage, List<ChatbotBookSummary> books) {
+        this.botMessage = botMessage;
+        this.books = books;
     }
 
     @Getter
@@ -43,5 +50,7 @@ public class ChatbotResponse {
         private String image;
 
         private Double averageStars;
+
+        private Long soldCount;
     }
 }

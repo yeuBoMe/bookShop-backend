@@ -125,4 +125,22 @@ public interface OrderDetailRepository extends JpaRepository<OrderDetail,Long>, 
             @Param("cancelStatus") StatusEnum cancelStatus,
             Pageable pageable
     );
+
+    @Query("""
+        SELECT
+            od.book.id AS bookId,
+            SUM(od.quantity) AS totalCount
+        FROM OrderDetail od
+        JOIN od.order o
+        WHERE o.status <> :cancelStatus
+          AND o.createdAt >= :fromDate
+          AND od.book.quantity > 0
+        GROUP BY od.book.id
+        ORDER BY SUM(od.quantity) DESC, MAX(od.book.averageStars) DESC
+    """)
+    List<BookScoreProjection> findPopularBooksSince(
+            @Param("cancelStatus") StatusEnum cancelStatus,
+            @Param("fromDate") Instant fromDate,
+            Pageable pageable
+    );
 }
