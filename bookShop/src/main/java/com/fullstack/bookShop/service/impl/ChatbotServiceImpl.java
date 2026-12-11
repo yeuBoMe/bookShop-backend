@@ -1,12 +1,15 @@
 package com.fullstack.bookShop.service.impl;
 
 import com.fullstack.bookShop.dto.request.ChatbotRequest;
+import com.fullstack.bookShop.dto.response.BookRecommendationResponse;
+import com.fullstack.bookShop.dto.response.BookResponse;
 import com.fullstack.bookShop.dto.response.chatbot.ChatbotResponse;
 import com.fullstack.bookShop.dto.response.chatbot.ChatbotResponse.ChatbotBookSummary;
 import com.fullstack.bookShop.dto.response.chatbot.RetrievedBook;
 import com.fullstack.bookShop.model.Book;
 import com.fullstack.bookShop.repository.BookRepository;
 import com.fullstack.bookShop.service.BookSalesStatsService;
+import com.fullstack.bookShop.service.RecommendationService;
 import com.fullstack.bookShop.service.chatbot.ChatbotIntent;
 import com.fullstack.bookShop.service.chatbot.ChatbotIntentDetector;
 import com.fullstack.bookShop.service.interfaces.BookRetriever;
@@ -51,6 +54,8 @@ public class ChatbotServiceImpl implements ChatbotService {
 
     private final BookSalesStatsService bookSalesStatsService;
 
+    private final RecommendationService recommendationService;
+
     @Value("${bookshop.chatbot.top-k:5}")
     private int topK;
 
@@ -78,7 +83,8 @@ public class ChatbotServiceImpl implements ChatbotService {
             BookRepository bookRepository,
             TtlCache ttlCache,
             ChatbotIntentDetector intentDetector,
-            BookSalesStatsService bookSalesStatsService
+            BookSalesStatsService bookSalesStatsService,
+            RecommendationService recommendationService
     ) {
         this.chatClient = chatClientBuilder.build();
         this.bookRetriever = bookRetriever;
@@ -86,6 +92,7 @@ public class ChatbotServiceImpl implements ChatbotService {
         this.ttlCache = ttlCache;
         this.intentDetector = intentDetector;
         this.bookSalesStatsService = bookSalesStatsService;
+        this.recommendationService = recommendationService;
     }
 
     @Override
@@ -100,6 +107,9 @@ public class ChatbotServiceImpl implements ChatbotService {
         if (intentResult.intent() == ChatbotIntent.BEST_SELLING_BOOKS
                 || intentResult.intent() == ChatbotIntent.BOOK_STATISTICS) {
             return handleSalesStatsIntent(userKey, userMessageText, safeHistory, intentResult);
+        }
+        if (intentResult.intent() == ChatbotIntent.PERSONALIZED_RECOMMENDATION) {
+            return handlePersonalizedRecommendationIntent(userKey, userMessageText, safeHistory, intentResult);
         }
 
         List<RetrievedBook> retrievedBooks = bookRetriever.retrieve(userMessageText, topK, similarityThreshold);
@@ -123,6 +133,75 @@ public class ChatbotServiceImpl implements ChatbotService {
         }
 
         List<ChatbotBookSummary> freshBooks = hydrateFreshBookSummaries(retrievedBooks);
+        return new ChatbotResponse(botMessage, intentResult.intent().name(), freshBooks);
+    }
+
+    private ChatbotResponse handlePersonalizedRecommendationIntent(
+            String userKey,
+            String userMessageText,
+            List<ChatbotRequest.ChatHistoryItem> safeHistory,
+            ChatbotIntentDetector.IntentResult intentResult
+    ) {
+        List<BookRecommendationResponse> recommendations;
+        try {
+            recommendations = recommendationService.getRecommendationsForUser(topK);
+        } catch (Exception e) {
+            log.error("Personalized recommendation failed for user={}: {}", userKey, e.getMessage());
+            recommendations = Collections.emptyList();
+        }
+
+        if (recommendations == null || recommendations.isEmpty()) {
+            return new ChatbotResponse(
+                    "Hiện tại hệ thống chưa có đủ dữ liệu để gợi ý cá nhân hóa cho bạn. Bạn có thể cho mình biết thể loại sách bạn quan tâm để mình tìm giúp nhé!",
+                    intentResult.intent().name(),
+                    Collections.emptyList()
+            );
+        }
+
+        List<RetrievedBook> retrievedBooks = recommendations.stream()
+                .map(BookRecommendationResponse::getBook)
+                .filter(Objects::nonNull)
+                .map(b -> RetrievedBook.builder()
+                        .bookId(b.getId())
+                        .name(b.getName())
+                        .author(b.getAuthor())
+                        .category(b.getCategory())
+                        .introduceText(b.getIntroduceText())
+                        .price(b.getPrice() != null ? b.getPrice().longValue() : null)
+                        .quantity(b.getQuantity())
+                        .averageStars(b.getAverageStars())
+                        .build())
+                .toList();
+
+        Prompt prompt = buildPrompt(userMessageText, safeHistory, retrievedBooks);
+        String botMessage;
+        try {
+            botMessage = chatClient.prompt(prompt)
+                    .call()
+                    .content();
+        } catch (Exception e) {
+            log.error("Chatbot LLM call failed for personalized recommendation user={}: {}", userKey, e.getMessage());
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "Chatbot service is temporarily unavailable. Please try again later."
+            );
+        }
+
+        List<ChatbotBookSummary> freshBooks = recommendations.stream()
+                .map(BookRecommendationResponse::getBook)
+                .filter(Objects::nonNull)
+                .limit(5)
+                .map(b -> ChatbotBookSummary.builder()
+                        .id(b.getId())
+                        .name(b.getName())
+                        .author(b.getAuthor())
+                        .price(b.getPrice() != null ? b.getPrice().longValue() : null)
+                        .quantity(b.getQuantity())
+                        .image(b.getImages() != null && !b.getImages().isEmpty() ? b.getImages().get(0) : null)
+                        .averageStars(b.getAverageStars())
+                        .build())
+                .toList();
+
         return new ChatbotResponse(botMessage, intentResult.intent().name(), freshBooks);
     }
 

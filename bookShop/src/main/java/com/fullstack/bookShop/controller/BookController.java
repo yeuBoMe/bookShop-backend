@@ -1,5 +1,8 @@
 package com.fullstack.bookShop.controller;
 
+import com.fullstack.bookShop.dto.request.AiBookSearchRequest;
+import com.fullstack.bookShop.dto.response.AiBookSearchResponse;
+import com.fullstack.bookShop.service.interfaces.AiBookSearchService;
 import com.fullstack.bookShop.service.interfaces.BookSearchService;
 import com.fullstack.bookShop.dto.response.cursor.CursorPageResponse;
 import com.fullstack.bookShop.dto.request.BookSearchRequest;
@@ -42,6 +45,8 @@ public class BookController {
 
     private final BookSearchService bookSearchService;
 
+    private final AiBookSearchService aiBookSearchService;
+
     private final EntityImportService<BookImportRequest, BookResponse> bookImportService;
 
     @GetMapping
@@ -64,6 +69,14 @@ public class BookController {
             BookSearchRequest bookSearchRequest
     ) {
         return ResponseEntity.ok(bookSearchService.search(bookSearchRequest));
+    }
+
+    @PostMapping("/ai-search")
+    @ApiMessage(ActionConstant.BOOK_SEARCH)
+    public ResponseEntity<AiBookSearchResponse> aiSearchBooksRequest(
+            @Valid @RequestBody AiBookSearchRequest request
+    ) {
+        return ResponseEntity.ok(aiBookSearchService.search(request));
     }
 
     @GetMapping("/average-rating")

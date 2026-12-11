@@ -59,7 +59,8 @@ class ChatbotSalesStatsTest {
                 bookRepository,
                 ttlCache,
                 intentDetector,
-                bookSalesStatsService
+                bookSalesStatsService,
+                org.mockito.Mockito.mock(com.fullstack.bookShop.service.RecommendationService.class)
         );
         ReflectionTestUtils.setField(chatbotService, "topK", 5);
         ReflectionTestUtils.setField(chatbotService, "similarityThreshold", 0.5);

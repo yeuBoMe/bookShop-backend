@@ -50,9 +50,12 @@ public final class BookSpecification {
         if (normalized == null) {
             return alwaysTrue();
         }
+        String rawLower = keyword.trim().toLowerCase();
 
-        return (root, criteriaQuery, criteriaBuilder) ->
-                criteriaBuilder.like(root.get(FIELD_SEARCH_KEY), "%" + normalized + "%");
+        return (root, criteriaQuery, criteriaBuilder) -> criteriaBuilder.or(
+                criteriaBuilder.like(root.get(FIELD_SEARCH_KEY), "%" + normalized + "%"),
+                criteriaBuilder.like(criteriaBuilder.lower(root.get(FIELD_NAME)), "%" + rawLower + "%")
+        );
     }
 
     public static Specification<Book> hasCategoryIn(List<Long> categoryIds) {

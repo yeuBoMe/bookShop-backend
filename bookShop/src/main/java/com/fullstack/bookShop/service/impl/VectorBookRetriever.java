@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.SearchRequest;
 import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.ai.vectorstore.filter.Filter;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
@@ -28,16 +29,24 @@ public class VectorBookRetriever implements BookRetriever {
 
     @Override
     public List<RetrievedBook> retrieve(String query, int topK, double similarityThreshold) {
+        return retrieve(query, topK, similarityThreshold, null);
+    }
+
+    @Override
+    public List<RetrievedBook> retrieve(String query, int topK, double similarityThreshold, Filter.Expression filterExpression) {
         if (query == null || query.isBlank()) {
             return Collections.emptyList();
         }
-        SearchRequest request = SearchRequest.builder()
+        SearchRequest.Builder builder = SearchRequest.builder()
                 .query(query)
                 .topK(topK)
-                .similarityThreshold(similarityThreshold)
-                .build();
+                .similarityThreshold(similarityThreshold);
 
-        List<Document> docs = vectorStore.similaritySearch(request);
+        if (filterExpression != null) {
+            builder.filterExpression(filterExpression);
+        }
+
+        List<Document> docs = vectorStore.similaritySearch(builder.build());
         if (docs == null || docs.isEmpty()) {
             return Collections.emptyList();
         }

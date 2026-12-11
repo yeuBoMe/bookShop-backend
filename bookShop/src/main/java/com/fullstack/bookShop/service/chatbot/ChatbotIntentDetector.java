@@ -35,6 +35,9 @@ public class ChatbotIntentDetector {
         if (isBestSellingQuery(normalized)) {
             return new IntentResult(ChatbotIntent.BEST_SELLING_BOOKS, limit, fromDate);
         }
+        if (isPersonalizedRecommendationQuery(normalized)) {
+            return new IntentResult(ChatbotIntent.PERSONALIZED_RECOMMENDATION, limit, fromDate);
+        }
 
         return new IntentResult(ChatbotIntent.GENERAL_BOOK_SEARCH, DEFAULT_TOP_LIMIT, null);
     }
@@ -58,6 +61,19 @@ public class ChatbotIntentDetector {
                 || normalized.contains("ban duoc bao nhieu")
                 || normalized.contains("doanh so")
                 || (normalized.contains("sap xep") && normalized.contains("ban"));
+    }
+
+    private boolean isPersonalizedRecommendationQuery(String normalized) {
+        return normalized.contains("goi y cho toi")
+                || normalized.contains("goi y sach cho toi")
+                || normalized.contains("de xuat cho toi")
+                || normalized.contains("sach hop voi toi")
+                || normalized.contains("sach phu hop voi toi")
+                || normalized.contains("sach danh cho toi")
+                || normalized.contains("toi nen doc gi")
+                || normalized.contains("goi y ca nhan")
+                || normalized.contains("recommend for me")
+                || normalized.contains("personalized recommendation");
     }
 
     private int extractLimit(String normalized) {
