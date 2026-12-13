@@ -385,6 +385,14 @@ public class BookServiceImpl implements BookService {
         return bookRepository.findAllByBookIds(bookIds);
     }
 
+    @Override
+    public List<Book> getAllBooksByIdsForUpdate(Set<Long> bookIds) {
+        if (bookIds == null || bookIds.isEmpty()) {
+            return List.of();
+        }
+        return bookRepository.findAllByBookIdsForUpdate(bookIds);
+    }
+
     @Transactional
     @Override
     public List<Book> saveAllBooks(List<Book> books) {

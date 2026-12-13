@@ -67,6 +67,8 @@ public interface BookService {
 
     List<Book> getAllBooksByIds(Set<Long> bookIds);
 
+    List<Book> getAllBooksByIdsForUpdate(Set<Long> bookIds);
+
     List<Book> saveAllBooks(List<Book> books);
 
     BookResponse getBookResponseById(Long id);

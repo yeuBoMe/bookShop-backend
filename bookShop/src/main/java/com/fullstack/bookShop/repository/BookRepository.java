@@ -1,14 +1,18 @@
 package com.fullstack.bookShop.repository;
 
 import com.fullstack.bookShop.model.Book;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.QueryHint;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
@@ -81,6 +85,21 @@ public interface BookRepository extends JpaRepository<Book, Long>, JpaSpecificat
         WHERE b.id IN :bookIds
     """)
     List<Book> findAllByBookIds(@Param("bookIds") Set<Long> bookIds);
+
+    /**
+     * Khóa bi quan (SELECT ... FOR UPDATE) theo thứ tự id tăng dần để tránh deadlock
+     * khi nhiều đơn hàng đồng thời mua cùng tập sách.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @QueryHints({@QueryHint(name = "jakarta.persistence.lock.timeout", value = "3000")})
+    @Query("""
+        SELECT
+            b
+        FROM Book b
+        WHERE b.id IN :bookIds
+        ORDER BY b.id ASC
+    """)
+    List<Book> findAllByBookIdsForUpdate(@Param("bookIds") Set<Long> bookIds);
 
     // delete by category id
     void deleteByCategoryId(Long categoryId);

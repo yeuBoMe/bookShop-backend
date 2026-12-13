@@ -276,7 +276,7 @@ public class OrderServiceImpl implements OrderService {
                 .map(detail -> detail.getBook().getId())
                 .collect(Collectors.toSet());
 
-        Map<Long, Book> bookMap = bookService.getAllBooksByIds(bookIds)
+        Map<Long, Book> bookMap = bookService.getAllBooksByIdsForUpdate(bookIds)
                 .stream()
                 .collect(Collectors.toMap(Book::getId, book -> book));
 
